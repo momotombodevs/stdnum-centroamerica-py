@@ -184,6 +184,7 @@ def _td3(
     issuer: str = "UTO",
     nationality: str = "UTO",
     birth: str = "740812",
+    birth_check: str | None = None,
     sex: str = "F",
     expiry: str = "120415",
     optional: str = "ZE184226B<<<<<",
@@ -192,25 +193,33 @@ def _td3(
     number = "L898902C3"
     if optional_check is None:
         optional_check = _cd(optional)
-    head = f"{number}{_cd(number)}{nationality}{birth}{_cd(birth)}{sex}"
+    if birth_check is None:
+        birth_check = _cd(birth)
+    head = f"{number}{_cd(number)}{nationality}{birth}{birth_check}{sex}"
     tail = f"{expiry}{_cd(expiry)}{optional}{optional_check}"
     line2 = head + tail
     composite = _cd(line2[0:10] + line2[13:20] + line2[21:43])
     return f"{code}{issuer}{'ERIKSSON<<ANNA<MARIA':<<44}"[:44] + "\n" + line2 + composite
 
 
-def _td1(*, code: str = "I<", optional2: str = "<<<<<<<<<<<", composite: str | None = None) -> str:
+def _td1(
+    *,
+    code: str = "I<",
+    birth: str = "740812",
+    optional2: str = "<<<<<<<<<<<",
+    composite: str | None = None,
+) -> str:
     number = "D23145890"
     line1 = f"{code}UTO{number}{_cd(number)}{'':<<15}"
-    line2 = f"7408122F1204159UTO{optional2}"
+    line2 = f"{birth}{_cd(birth)}F1204159UTO{optional2}"
     if composite is None:
         composite = _cd(line1[5:30] + line2[0:7] + line2[8:15] + line2[18:29])
     return f"{line1}\n{line2}{composite}\n{'ERIKSSON<<ANNA<MARIA':<<30}"
 
 
-def _td2(*, code: str = "I<") -> str:
+def _td2(*, code: str = "I<", birth: str = "740812") -> str:
     number = "D23145890"
-    line2 = f"{number}{_cd(number)}UTO7408122F1204159<<<<<<<"
+    line2 = f"{number}{_cd(number)}UTO{birth}{_cd(birth)}F1204159<<<<<<<"
     composite = _cd(line2[0:10] + line2[13:20] + line2[21:35])
     return f"{code}UTO{'ERIKSSON<<ANNA<MARIA':<<31}\n{line2}{composite}"
 
@@ -243,6 +252,38 @@ def test_builders_reproduce_the_icao_samples() -> None:
 def test_td3_components_with_correct_check_digits(mrz: str, error: ErrorCode | None) -> None:
     # Every check digit is right, so a COMPONENT error can only come from the component rule.
     assert Td3().validate(mrz).error is error
+
+
+# ICAO Doc 9303-3, 4.8: unknown positions hold "<". There is no official example.
+@pytest.mark.parametrize("birth", ["7408<<", "74<<<<", "74<<12", "<<0812", "<<08<<", "<<<<31"])
+def test_part_of_the_birth_date_can_be_unknown(birth: str) -> None:
+    for document, mrz in (
+        (Td1(), _td1(birth=birth)),
+        (Td2(), _td2(birth=birth)),
+        (Td3(), _td3(birth=birth)),
+    ):
+        assert document.validate(mrz).error is None
+        data = document.parse(mrz)
+        assert data is not None
+        assert data.birth_date == birth
+
+
+@pytest.mark.parametrize(
+    "birth",
+    ["7413<<", "7400<<", "74<<32", "74<<00", "<<0230", "74081<", "7408<1", "7<0812", "<<<<<1"],
+)
+def test_an_impossible_partial_birth_date_is_a_component_error(birth: str) -> None:
+    assert Td3().validate(_td3(birth=birth)).error is ErrorCode.COMPONENT
+
+
+@pytest.mark.parametrize("check", ["<", "0"])
+def test_a_partial_birth_date_needs_its_own_check_digit(check: str) -> None:
+    mrz = _td3(birth="7408<<", birth_check=check)
+    assert Td3().validate(mrz).error is ErrorCode.CHECKSUM
+
+
+def test_the_expiry_date_cannot_be_partial() -> None:
+    assert Td3().validate(_td3(expiry="1204<<")).error is ErrorCode.COMPONENT
 
 
 @pytest.mark.parametrize("code", ["A<", "C<", "I<", "AC", "IR"])

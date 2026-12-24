@@ -6,7 +6,8 @@ them. Level: complete (check digits).
 Validates the format, the components (document code, sex, dates, characters of issuer,
 nationality and name) and the check digits of the document number, birth date, expiry date,
 optional data (TD3) and the composite. An unknown date (``<<<<<<``) takes ``<`` or ``0`` as
-its check digit. Nothing is stored or logged.
+its check digit. A birth date may be known only in part: the missing year, month or day holds
+``<<`` (Doc 9303-3, 4.8). Nothing is stored or logged.
 """
 
 from __future__ import annotations
@@ -33,11 +34,13 @@ _WEIGHTS = (7, 3, 1)
 _NUMBER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
 _SAMPLE_NAMES = {"ERIKSSON": "ANNA<MARIA", "SAMPLE": "JOHN", "EXAMPLE": "JANE<ROE"}
 _UNKNOWN_DATE = "<<<<<<"
+_UNKNOWN_PART = "<<"
 
 _CODE_SECOND = re.compile(r"[A-Z<]", re.ASCII)
 _STATE = re.compile(r"[A-Z<]{3}", re.ASCII)
 _NAME = re.compile(r"[A-Z][A-Z<]*", re.ASCII)
 _DATE = re.compile(r"[0-9]{6}", re.ASCII)
+_PARTIAL_DATE = re.compile(r"(?:[0-9]{2}|<<){3}", re.ASCII)
 _SEXES = frozenset({"M", "F", "X", "<"})
 
 
@@ -78,7 +81,7 @@ class MrzData:
     """ICAO code of the nationality."""
 
     birth_date: str | None = field(repr=False)
-    """YYMMDD, or ``None`` if unspecified."""
+    """YYMMDD, with ``<<`` for an unknown year, month or day, or ``None`` if unspecified."""
 
     sex: str | None
     """``M``, ``F`` or ``X``; ``None`` if unspecified."""
@@ -142,6 +145,15 @@ def _valid_date(date: str, check: str) -> bool:
     return _DATE.fullmatch(date) is not None and _dates.is_valid_date(
         2000, int(date[2:4]), int(date[4:6])
     )
+
+
+def _valid_birth_date(date: str, check: str) -> bool:
+    """Like :func:`_valid_date`, or with an unknown year, month or day (``<<``)."""
+    if date == _UNKNOWN_DATE or _PARTIAL_DATE.fullmatch(date) is None:
+        return _valid_date(date, check)
+    # Without a month any day up to 31 is accepted, as in January.
+    month, day = (1 if part == _UNKNOWN_PART else int(part) for part in (date[2:4], date[4:6]))
+    return _dates.is_valid_date(2000, month, day)
 
 
 def _long_number(number: str, check: str, optional: str) -> tuple[str, str, str]:
@@ -246,7 +258,7 @@ class _BaseMrz(BaseDocument):
             and _STATE.fullmatch(f.nationality) is not None
             and _NAME.fullmatch(f.name) is not None
             and f.sex in _SEXES
-            and _valid_date(f.birth, f.birth_check)
+            and _valid_birth_date(f.birth, f.birth_check)
             and _valid_date(f.expiry, f.expiry_check)
         )
         return None if valid else ErrorCode.COMPONENT
