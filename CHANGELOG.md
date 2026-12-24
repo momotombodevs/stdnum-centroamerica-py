@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+- `mrz.td1`, `mrz.td2` and `mrz.td3` accept a birth date known only in part, with `<<` for the missing year, month or day (`7408<<`), as ICAO Doc 9303-3, 4.8 says; only a complete or a wholly unknown date was accepted before. `parse()` returns it as it appears, so `birth_date` can hold `<<`: check for it before converting it to a date.
+
 ## [0.2.0] - 2026-11-06
 
 ### Added
