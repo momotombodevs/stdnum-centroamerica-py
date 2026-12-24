@@ -184,7 +184,7 @@ Notes:
 - **Panama:** volume and entry have variable length, so the number can only be read with its hyphens: `compact()` turns both `1-12-345` and `11-2-345` into `112345`. Store `sca.canonical(key, number)`, which keeps them (`8-926-1601`) and drops leading zeros (`8-0926-01601` is the same number).
 - **All zeros:** a number whose digits are all zero (`00000000-0`, `00`) is rejected with `COMPONENT`: it is a placeholder, even when its check digit adds up.
 - **Honduras:** `hn.identidad` accepts the special codes for naturalized citizens (`0890`) and dual nationality (`0880`).
-- **MRZ:** accepted with or without line breaks. Dates stay as `YYMMDD`, because the century cannot be inferred. Country-specific passport numbers are not validated, only the MRZ.
+- **MRZ:** accepted with or without line breaks. Dates stay as `YYMMDD`, because the century cannot be inferred, and a birth date known only in part holds `<<` for what is missing (`7408<<`). Country-specific passport numbers are not validated, only the MRZ.
 - **Nicaragua:** the municipality codes and the check letter come from third parties (the CSE does not publish them), and code 888 has a single source. In Panama, provinces 10 to 13 and the PI and AV suffixes are not official either.
 - The source of every rule, with the date it was consulted, is in [docs/sources.md](https://github.com/momotombodevs/stdnum-centroamerica-py/blob/main/docs/sources.md).
 
